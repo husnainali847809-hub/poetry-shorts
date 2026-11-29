@@ -40,7 +40,7 @@ The active configured profiles are grouped as follows. Each daily batch requires
 - `jawad..382`
 - `hmxii_`
 - `ain.poetic`
-- `mr_dark_shayar`
+- `mr_dark_shayari`
 - `blurry_abdullah`
 - `idealads_2.0`
 - `lost_632`
