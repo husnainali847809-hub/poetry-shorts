@@ -12,7 +12,7 @@ MANIFEST=ROOT/"creator_videos"/"manifest.json"
 STATE=ROOT/"creator_videos"/"posted.json"
 INBOX=ROOT/"creator_videos"/"inbox"
 BAYAN_ACCOUNTS=["khudserabtak","sultan_editx00","satisfyingbytiktok","ismail_wri8s_6","haya_aesticxs","hammadeditz_09","aesthatic_creator"]
-POETRY_ACCOUNTS=["jawad..382","hmxii_","ain.poetic","mr_dark_shayar","blurry_abdullah","idealads_2.0","lost_632"]
+POETRY_ACCOUNTS=["jawad..382","hmxii_","ain.poetic","mr_dark_shayari","blurry_abdullah","idealads_2.0","lost_632"]
 ACCOUNTS=BAYAN_ACCOUNTS+POETRY_ACCOUNTS
 ACCOUNT_CATEGORY={**{name:"bayan" for name in BAYAN_ACCOUNTS},**{name:"poetry" for name in POETRY_ACCOUNTS}}
 # Reposting is allowed only for creators whose permission has actually been confirmed.
