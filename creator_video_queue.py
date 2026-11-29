@@ -11,9 +11,12 @@ ROOT=Path(__file__).resolve().parent
 MANIFEST=ROOT/"creator_videos"/"manifest.json"
 STATE=ROOT/"creator_videos"/"posted.json"
 INBOX=ROOT/"creator_videos"/"inbox"
-ACCOUNTS=["khudserabtak","sultan_editx00","satisfyingbytiktok","ismail_wri8s_6","haya_aesticxs","hammadeditz_09","aesthatic_creator"]
-# The repository owner confirmed repost permission for these configured creators.
-AUTHORIZED_ACCOUNTS=set(ACCOUNTS)
+BAYAN_ACCOUNTS=["khudserabtak","sultan_editx00","satisfyingbytiktok","ismail_wri8s_6","haya_aesticxs","hammadeditz_09","aesthatic_creator"]
+POETRY_ACCOUNTS=["jawad..382","hmxii_","ain.poetic","mr_dark_shayar","blurry_abdullah","idealads_2.0","lost_632"]
+ACCOUNTS=BAYAN_ACCOUNTS+POETRY_ACCOUNTS
+ACCOUNT_CATEGORY={**{name:"bayan" for name in BAYAN_ACCOUNTS},**{name:"poetry" for name in POETRY_ACCOUNTS}}
+# Reposting is allowed only for creators whose permission has actually been confirmed.
+AUTHORIZED_ACCOUNTS={x.strip().lstrip("@") for x in os.getenv("AUTHORIZED_CREATOR_ACCOUNTS","").split(",") if x.strip()}
 TAGS=["#ShortVideos","#TrendingVideos","#ViralClips","#CreatorContent","#ForYou","#Pulsenama"]
 VIDEO_EXTENSIONS={".mp4",".mov",".m4v",".webm",".mkv",".avi",".mpeg",".mpg",".3gp",".ts",".mts",".m2ts",".wmv",".flv"}
 MAX_DOWNLOAD_BYTES=200*1024*1024
@@ -97,8 +100,10 @@ def fetch_account_videos():
                 comments=int(video_info.get("comment_count") or comments or 0)
                 title=str(video_info.get("title") or title or "Creator video")
                 item={"id":video_id,"file":str(filepath.relative_to(ROOT)),"source_username":username,
+                      "category":ACCOUNT_CATEGORY[username],
                       "title":title,"views":views,"likes":likes,"comments":comments,
-                      "permission_granted":True,
+                      # Discovery/download does not itself grant repost permission.
+                      "permission_granted":username in AUTHORIZED_ACCOUNTS,
                       "hashtags":TAGS,"source_url":str(url)}
                 # Replace stale manifest metadata for the same ID instead of adding duplicates.
                 old=existing_by_id.get(video_id)
@@ -139,19 +144,25 @@ def choose_videos(limit=QUEUE_PER_RUN):
         candidates.append((score,item,media))
     candidates.sort(key=lambda x:x[0],reverse=True)
     print(f"Eligible downloaded videos: {len(candidates)}")
+    # Daily batch is strictly balanced: exactly two Bayan + two Poetry videos.
     selected=[]
-    remaining=list(candidates)
-    last=state.get("last_account")
-    while remaining and len(selected)<limit:
-        # Prefer a different creator from the previous selection whenever possible.
-        different=[x for x in remaining if x[1].get("source_username") != last]
-        pool=different or remaining
-        chosen=pool[0]
-        selected.append(chosen)
-        remaining.remove(chosen)
-        last=chosen[1].get("source_username")
-    if len(selected)<limit:
-        print(f"WARNING: Only {len(selected)} eligible unposted video(s) are available; target is {limit}.")
+    last_by_category=state.get("last_account_by_category",{})
+    for category in ("bayan","poetry"):
+        pool=[x for x in candidates if ACCOUNT_CATEGORY.get(x[1].get("source_username"))==category]
+        picked=[]
+        last=last_by_category.get(category)
+        while pool and len(picked)<2:
+            different=[x for x in pool if x[1].get("source_username")!=last]
+            chosen=(different or pool)[0]
+            picked.append(chosen)
+            pool.remove(chosen)
+            last=chosen[1].get("source_username")
+        if len(picked)<2:
+            print(f"BLOCKED: Need 2 eligible {category} videos, but only {len(picked)} are available. No posts will be queued to preserve the 2+2 split.")
+            return [],state
+        selected.extend(picked)
+        last_by_category[category]=last
+    state["last_account_by_category"]=last_by_category
     return selected,state
 
 def build_caption(item):
@@ -244,7 +255,7 @@ def main():
             due_at=publish_slots[queued]
             post=queue_one_video(item,media,key,channel,due_at)
             state.setdefault("posted_ids",[]).append(str(item["id"]))
-            state["last_account"]=item.get("source_username")
+            state.setdefault("last_account_by_category",{})[item.get("category") or ACCOUNT_CATEGORY.get(item.get("source_username"),"unknown")]=item.get("source_username")
             state["last_post_id"]=post.get("id")
             queued+=1
             # Persist after every Buffer confirmation so a later failure cannot lose history.
