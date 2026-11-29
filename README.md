@@ -4,7 +4,7 @@ This repository runs the TikTok creator-profile ingestion and Buffer scheduling 
 
 ## Daily batch and Facebook publishing times
 
-GitHub Actions runs once daily at **06:00 Pakistan Standard Time** (01:00 UTC). It scans the configured creator profiles, downloads eligible unposted videos, ranks candidates by views and engagement, and attempts to schedule **four distinct videos**.
+GitHub Actions runs once daily at **06:00 Pakistan Standard Time** (01:00 UTC). It scans the configured creator profiles, downloads eligible unposted videos, ranks candidates by views and engagement, and attempts to schedule **four distinct videos: exactly two Bayan and two Poetry videos**.
 
 The four Facebook publishing times are fixed to Pakistan time:
 - 08:00
@@ -25,7 +25,9 @@ The script uses Buffer's exact-time scheduling mode, converting Pakistan local t
 
 ## Creator profiles
 
-The active configured profiles are:
+The active configured profiles are grouped as follows. Each daily batch requires two eligible videos from each group; if either group has fewer than two eligible and permission-cleared videos, the automation queues none rather than breaking the 2+2 split.
+
+**Bayan profiles:**
 - `khudserabtak`
 - `sultan_editx00`
 - `satisfyingbytiktok`
@@ -34,7 +36,16 @@ The active configured profiles are:
 - `hammadeditz_09`
 - `aesthatic_creator`
 
-Only repost content for which the account owner has granted permission.
+**Poetry profiles:**
+- `jawad..382`
+- `hmxii_`
+- `ain.poetic`
+- `mr_dark_shayar`
+- `blurry_abdullah`
+- `idealads_2.0`
+- `lost_632`
+
+Only repost content for which the account owner has granted permission. Add only genuinely permission-cleared handles to the GitHub Actions secret `AUTHORIZED_CREATOR_ACCOUNTS` as a comma-separated list. Public profile access or downloading does not grant repost permission.
 
 ## Download and duplicate handling
 
@@ -47,12 +58,13 @@ Only repost content for which the account owner has granted permission.
 Keep these repository Actions secrets configured:
 - `BUFFER_API_KEY`
 - `BUFFER_CHANNEL_ID`
+- `AUTHORIZED_CREATOR_ACCOUNTS` (comma-separated handles for which repost permission has actually been granted)
 
 Buffer must have automatic publishing enabled for the connected Facebook Page. The exact publishing times are sent with each post by the automation.
 
 ## Daily result
 
-The workflow prints `Daily batch complete: N/4 videos confirmed in Buffer`. Four scheduled posts require at least four eligible unposted videos, successful TikTok downloads, valid Buffer credentials, and successful Buffer responses.
+The workflow prints `Daily batch complete: N/4 videos confirmed in Buffer`. Four scheduled posts require at least two eligible, unposted, permission-cleared videos in each category, successful TikTok downloads, valid Buffer credentials, and successful Buffer responses.
 
 ## Local setup
 
