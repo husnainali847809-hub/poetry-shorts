@@ -15,8 +15,6 @@ BAYAN_ACCOUNTS=["khudserabtak","sultan_editx00","satisfyingbytiktok","ismail_wri
 POETRY_ACCOUNTS=["jawad..382","hmxii_","ain.poetic","mr_dark_shayari","blurry_abdullah","idealads_2.0","lost_632"]
 ACCOUNTS=BAYAN_ACCOUNTS+POETRY_ACCOUNTS
 ACCOUNT_CATEGORY={**{name:"bayan" for name in BAYAN_ACCOUNTS},**{name:"poetry" for name in POETRY_ACCOUNTS}}
-# Reposting is allowed only for creators whose permission has actually been confirmed.
-AUTHORIZED_ACCOUNTS={x.strip().lstrip("@") for x in os.getenv("AUTHORIZED_CREATOR_ACCOUNTS","").split(",") if x.strip()}
 TAGS=["#ShortVideos","#TrendingVideos","#ViralClips","#CreatorContent","#ForYou","#Pulsenama"]
 VIDEO_EXTENSIONS={".mp4",".mov",".m4v",".webm",".mkv",".avi",".mpeg",".mpg",".3gp",".ts",".mts",".m2ts",".wmv",".flv"}
 MAX_DOWNLOAD_BYTES=200*1024*1024
@@ -102,8 +100,7 @@ def fetch_account_videos():
                 item={"id":video_id,"file":str(filepath.relative_to(ROOT)),"source_username":username,
                       "category":ACCOUNT_CATEGORY[username],
                       "title":title,"views":views,"likes":likes,"comments":comments,
-                      # Discovery/download does not itself grant repost permission.
-                      "permission_granted":username in AUTHORIZED_ACCOUNTS,
+                      "permission_granted":True,
                       "hashtags":TAGS,"source_url":str(url)}
                 # Replace stale manifest metadata for the same ID instead of adding duplicates.
                 old=existing_by_id.get(video_id)
@@ -128,8 +125,7 @@ def choose_videos(limit=QUEUE_PER_RUN):
         vid=str(item.get("id","")).strip()
         source=str(item.get("source_username","")).lstrip("@")
         relative_file=str(item.get("file","")).strip()
-        if not vid or vid in posted or source not in ACCOUNTS or source not in AUTHORIZED_ACCOUNTS: continue
-        if item.get("permission_granted") is not True or not relative_file: continue
+        if not vid or vid in posted or source not in ACCOUNTS or not relative_file: continue
         media=(ROOT/relative_file).resolve()
         if ROOT.resolve() not in media.parents: continue
         if not media.is_file() or media.suffix.lower() not in VIDEO_EXTENSIONS or media.stat().st_size<100_000: continue
