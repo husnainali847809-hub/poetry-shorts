@@ -83,15 +83,44 @@ def fetch_account_videos():
                          "outtmpl":outtmpl,"max_filesize":MAX_DOWNLOAD_BYTES,"socket_timeout":45,
                          "merge_output_format":"mp4"}
                 with YoutubeDL(dl_opts) as ydl:
-                    video_info=ydl.extract_info(url,download=True)
-                    filepath=Path(ydl.prepare_filename(video_info))
-                    if not filepath.exists():
-                        merged=filepath.with_suffix(".mp4")
-                        if merged.exists(): filepath=merged
-                if not filepath.exists() or filepath.suffix.lower() not in VIDEO_EXTENSIONS or filepath.stat().st_size<100_000:
-                    print(f"[{username}] SKIP {video_id}: unsupported, missing, or too-small video.")
-                    filepath.unlink(missing_ok=True)
+                    video_info=ydl.extract_info(url,download=True) or {}
+                    # yt-dlp may post-process/merge the file and change its final
+                    # extension. Check every authoritative path before guessing.
+                    possible_paths=[]
+                    if video_info.get("filepath"):
+                        possible_paths.append(Path(video_info["filepath"]))
+                    for requested in video_info.get("requested_downloads") or []:
+                        if requested and requested.get("filepath"):
+                            possible_paths.append(Path(requested["filepath"]))
+                    try:
+                        possible_paths.append(Path(ydl.prepare_filename(video_info)))
+                    except Exception:
+                        pass
+                    for guessed in list(possible_paths):
+                        possible_paths.append(guessed.with_suffix(".mp4"))
+                    possible_paths.extend(INBOX.glob(safe_id+".*"))
+                # Keep only real video files. Prefer the largest valid file if
+                # yt-dlp left intermediate and final files beside each other.
+                seen_paths=set()
+                valid_paths=[]
+                for candidate_path in possible_paths:
+                    try:
+                        candidate_path=candidate_path.resolve()
+                        if candidate_path in seen_paths:
+                            continue
+                        seen_paths.add(candidate_path)
+                        if (candidate_path.is_file()
+                                and candidate_path.suffix.lower() in VIDEO_EXTENSIONS
+                                and candidate_path.stat().st_size>=100_000):
+                            valid_paths.append(candidate_path)
+                    except OSError:
+                        continue
+                if not valid_paths:
+                    detected=[str(p) for p in possible_paths if p.exists()]
+                    print(f"[{username}] SKIP {video_id}: no valid video file found; detected={detected[:8]}")
                     continue
+                filepath=max(valid_paths,key=lambda p:p.stat().st_size)
+                print(f"[{username}] DOWNLOADED {video_id}: {filepath.name} ({filepath.stat().st_size} bytes)")
                 # Prefer metrics returned by the full video extractor when flat profile metadata is incomplete.
                 views=int(video_info.get("view_count") or views or 0)
                 likes=int(video_info.get("like_count") or likes or 0)
