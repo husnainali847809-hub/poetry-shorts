@@ -246,8 +246,8 @@ def main():
     state_before=read_json(STATE,{"posted_ids":[]})
     # Prevent a manual/retried Actions run from adding a second four-video batch
     # on the same Pakistan calendar day.
-    if state_before.get("daily_batch_date")==today and int(state_before.get("daily_batch_count",0))>=QUEUE_PER_RUN:
-        print(f"Daily target already reached for {today}: {QUEUE_PER_RUN}/{QUEUE_PER_RUN}. Skipping duplicate batch.")
+    if state_before.get("daily_batch_date")==today and int(state_before.get("daily_batch_count",0))>0:
+        print(f"Daily batch already started for {today}: {state_before.get('daily_batch_count',0)}/{QUEUE_PER_RUN} confirmed. Skipping retry to prevent duplicate posts.")
         return 0
     if os.getenv("ENABLE_BUFFER_POSTING","true").lower() not in {"1","true","yes","on"}:
         print("Buffer posting is OFF; videos were not queued.")
