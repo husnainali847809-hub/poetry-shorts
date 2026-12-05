@@ -242,6 +242,13 @@ def queue_one_video(item,media,key,channel,due_at):
 
 def main():
     fetch_account_videos()
+    today=datetime.now(PAKISTAN_TZ).date().isoformat()
+    state_before=read_json(STATE,{"posted_ids":[]})
+    # Prevent a manual/retried Actions run from adding a second four-video batch
+    # on the same Pakistan calendar day.
+    if state_before.get("daily_batch_date")==today and int(state_before.get("daily_batch_count",0))>=QUEUE_PER_RUN:
+        print(f"Daily target already reached for {today}: {QUEUE_PER_RUN}/{QUEUE_PER_RUN}. Skipping duplicate batch.")
+        return 0
     if os.getenv("ENABLE_BUFFER_POSTING","true").lower() not in {"1","true","yes","on"}:
         print("Buffer posting is OFF; videos were not queued.")
         return 0
@@ -259,18 +266,32 @@ def main():
     queued=0
     now=datetime.now(PAKISTAN_TZ)
     publish_slots=[]
-    # Allocate the next four fixed Pakistan-time slots. On a normal 06:00 run,
-    # all four slots are today at 08:00, 12:00, 16:00 and 20:00.
-    for day_offset in range(8):
+    # Keep the normal 08:00/12:00/16:00/20:00 Pakistan schedule. If GitHub
+    # starts late and some slots have passed, add short catch-up slots today
+    # instead of silently pushing half of today's batch into tomorrow.
+    today_slots=[]
+    for slot in PUBLISH_TIMES:
+        local_dt=datetime.combine(now.date(),slot,tzinfo=PAKISTAN_TZ)
+        if local_dt > now + timedelta(minutes=2):
+            today_slots.append(local_dt)
+    missing_today=max(0,len(selected)-len(today_slots))
+    catchup=[]
+    first_catchup=now+timedelta(minutes=10)
+    for i in range(missing_today):
+        catchup.append(first_catchup+timedelta(minutes=30*i))
+    local_slots=sorted(catchup+today_slots)[:len(selected)]
+    # If the workflow starts so late that four same-day slots cannot fit,
+    # retain the regular next-day slots for any remaining items.
+    day_offset=1
+    while len(local_slots)<len(selected) and day_offset<8:
         day=(now+timedelta(days=day_offset)).date()
         for slot in PUBLISH_TIMES:
             local_dt=datetime.combine(day,slot,tzinfo=PAKISTAN_TZ)
-            if local_dt > now + timedelta(minutes=2):
-                publish_slots.append(local_dt.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z"))
-            if len(publish_slots)>=len(selected):
-                break
-        if len(publish_slots)>=len(selected):
-            break
+            if local_dt>now+timedelta(minutes=2):
+                local_slots.append(local_dt)
+                if len(local_slots)>=len(selected): break
+        day_offset+=1
+    publish_slots=[dt.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z") for dt in local_slots]
     for _,item,media in selected:
         if queued>=QUEUE_PER_RUN:
             break
@@ -282,6 +303,8 @@ def main():
             state.setdefault("posted_ids",[]).append(str(item["id"]))
             state.setdefault("last_account_by_category",{})[item.get("category") or ACCOUNT_CATEGORY.get(item.get("source_username"),"unknown")]=item.get("source_username")
             state["last_post_id"]=post.get("id")
+            state["daily_batch_date"]=today
+            state["daily_batch_count"]=int(state.get("daily_batch_count",0))+1
             queued+=1
             # Persist after every Buffer confirmation so a later failure cannot lose history.
             STATE.parent.mkdir(parents=True,exist_ok=True)
@@ -289,7 +312,7 @@ def main():
         except Exception as exc:
             print(f"FAILED to queue video {item.get('id')}: {exc}",file=sys.stderr)
     print(f"Daily batch complete: {queued}/{QUEUE_PER_RUN} videos confirmed in Buffer.")
-    print("Pakistan publishing slots: 08:00, 12:00, 16:00, 20:00 (Asia/Karachi).")
+    print("Pakistan publishing schedule: normal slots 08:00, 12:00, 16:00, 20:00; late-run catch-up slots are used to keep four posts on the same day (Asia/Karachi).")
     if queued<QUEUE_PER_RUN:
         print("ACTION REQUIRED: Check scan/download errors above, available fresh videos, and Buffer/GitHub configuration.")
     return 0 if queued==QUEUE_PER_RUN else 1
