@@ -3,8 +3,8 @@ name: Creator Video Queue
 on:
   workflow_dispatch:
   schedule:
-    # One daily batch run at 06:00 Pakistan time (01:00 UTC).
-    - cron: "0 1 * * *"
+    # Start early at 05:05 Pakistan time (00:05 UTC) to leave room for all four daily slots.
+    - cron: "5 0 * * *"
 
 permissions:
   contents: write
